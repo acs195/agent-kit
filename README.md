@@ -17,19 +17,73 @@ work gets done, checks that it was actually done, and measures what it cost.
 AGENTS.md is guidance; the scripts and hooks are what enforce it. An agent can
 ignore a paragraph, but it can't push past a failing hook without `--no-verify`.
 
-## Install into a project
+## Contents
+
+- [Start a new project](#start-a-new-project)
+- [Add to an existing project](#add-to-an-existing-project)
+- [Update the kit in a project](#update-the-kit-in-a-project)
+- [Day to day](#day-to-day)
+- [Cost buckets](#cost-buckets)
+- [How the ledger counts](#how-the-ledger-counts)
+- [Where the ledger lives](#where-the-ledger-lives)
+- [Layout](#layout)
+- [Not yet](#not-yet)
+
+## Start a new project
+
+1. **Create the repo** and give it a remote before installing. The ledger names
+   the project after its `origin` (`gitlab.com/you/repo`), which keeps the name
+   the same on every machine.
+   ```bash
+   git init -b main my-app && cd my-app
+   git remote add origin git@gitlab.com:you/my-app.git
+   ```
+2. **Scaffold the app** however you normally do: copy a skeleton, or run your
+   framework's generator.
+3. **Install the kit:** `~/dev/agent-kit/install.sh .`
+4. **Fill in the Project section of `AGENTS.md`**: what it is, stack, how to run
+   it, what is off-limits, known gotchas. Leave the rest as it is.
+5. **Set the `STEPS` in `scripts/verify`** (for example `pnpm check`,
+   `pnpm test`, `pnpm build`) and run `scripts/verify` until it passes.
+6. **Commit the setup to `main`.** This is the one commit that goes straight
+   there; from now on, work happens on branches.
+7. **Start Pi in the project** and accept project trust once, so
+   `.pi/extensions/ledger.ts` loads. Your first prompt opens the
+   [cost bucket](#cost-buckets) picker.
+
+## Add to an existing project
+
+1. **Start from a clean `main`**, then branch: `git switch -c chore/agent-kit`.
+2. **Install the kit:** `~/dev/agent-kit/install.sh .`
+   If the project already has an `AGENTS.md` or `CLAUDE.md`, the installer keeps
+   it. Merge the kit's sections in by hand from `kit/AGENTS.md`, and make
+   `CLAUDE.md` contain `@AGENTS.md`.
+3. **Fill in the Project section of `AGENTS.md`.** The README and docs are the
+   best source. Gotchas are worth the most: the rules a newcomer would break.
+4. **Set the `STEPS` in `scripts/verify`** to the checks the project already
+   has: type check, lint, tests, build. If it has no tests, say so in the
+   Project section, so agents explain in the hand-off how they checked their
+   change by hand.
+5. **Run `scripts/verify` until it passes.** If an existing check fails, fix it
+   or drop that step for now and note it; a gate that is always red gets
+   ignored.
+6. **Commit, merge into `main` and push.** The pre-push hook now runs verify
+   before every push, yours included. Skip it once with `git push --no-verify`,
+   or turn it off with `git config --unset core.hooksPath`.
+7. **Start Pi in the project** and accept project trust once.
+
+Installing with `--no-hooks` leaves `core.hooksPath` alone, for projects that
+already manage their own git hooks.
+
+## Update the kit in a project
 
 ```bash
-./install.sh ~/dev/my-project            # preset: typescript
-./install.sh ~/dev/my-project --no-hooks # leave core.hooksPath alone
+~/dev/agent-kit/install.sh .     # from the project root, on a branch
+scripts/verify
 ```
 
-Then fill in the Project section of `AGENTS.md`, set the `STEPS` in
-`scripts/verify` until it passes, and start Pi in the project once, accepting
-project trust so `.pi/extensions/ledger.ts` loads.
-
-Rerun `install.sh` to update. It always overwrites the kit-managed files and
-never touches the files the project owns:
+The installer always overwrites the kit-managed files and never touches the
+files the project owns:
 
 | Kit-managed (overwritten) | Project-owned (created once) |
 |---|---|
@@ -37,10 +91,28 @@ never touches the files the project owns:
 | `.githooks/pre-push` | `CLAUDE.md` |
 | `.pi/extensions/ledger.ts` | `scripts/verify` (its `STEPS`) |
 
-It also adds `.agent/` to `.gitignore`: by default the ledger and verify logs
-stay local to the machine (see [Where the ledger lives](#where-the-ledger-lives)).
+Changes to `kit/AGENTS.md` therefore don't reach existing projects on their
+own. Copy over the sections that changed, leaving the Project section alone.
+
+The installer also adds `.agent/` to `.gitignore`: by default the ledger and
+verify logs stay local to the machine (see
+[Where the ledger lives](#where-the-ledger-lives)).
 
 ## Day to day
+
+The loop for each task:
+
+1. Start Pi in the project and pick the cost bucket on the first prompt
+   (usually the ticket id).
+2. Describe the task. The agent follows `AGENTS.md`: it creates a branch,
+   plans, builds in small commits that each pass `scripts/verify`, and stops at
+   anything on the stop-and-ask list.
+3. It ends with a hand-off report: what changed, the verify line, tests, risks
+   and decisions for you.
+4. You review the diff and merge. Pushing runs verify once more.
+5. Check what it cost with `scripts/cost --bucket <id>`.
+
+Commands:
 
 ```bash
 scripts/verify                 # verify: PASS (types ok 2s, test ok 1s) on feat/x@a1b2c3d
@@ -50,7 +122,7 @@ scripts/cost --buckets         # every bucket: total, sessions, first and last u
 scripts/cost --bucket PROJ-123 # its sessions: start date, cost, project, branch
 ```
 
-Add `--json` to any of them for machine-readable output.
+Add `--json` to any `scripts/cost` command for machine-readable output.
 
 ## Cost buckets
 

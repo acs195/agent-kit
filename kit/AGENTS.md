@@ -4,6 +4,17 @@ How any coding agent (Pi, Claude Code, Codex, ...) works in this repository.
 The **Project** section describes this repo; everything below it is the shared
 process from agent-kit and should stay the same across projects.
 
+## Contents
+
+- [Project](#project)
+- [Development cycle](#development-cycle)
+- [Definition of done](#definition-of-done)
+- [Verification rules](#verification-rules)
+- [Stop and ask](#stop-and-ask)
+- [Hand-off report](#hand-off-report)
+- [Cost](#cost)
+- [Conventions](#conventions)
+
 ## Project
 
 <!-- Fill this in. Keep it to facts an agent cannot cheaply discover. -->
