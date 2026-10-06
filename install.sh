@@ -28,6 +28,7 @@ git rev-parse --git-dir >/dev/null 2>&1 || { echo "$target is not a git reposito
 owned=(
 	scripts/cost
 	scripts/lib/cost.mjs
+	scripts/lib/ledger.mjs
 	scripts/lib/verify-runner.sh
 	.githooks/pre-push
 	.pi/extensions/ledger.ts

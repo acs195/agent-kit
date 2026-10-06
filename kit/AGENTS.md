@@ -95,10 +95,13 @@ Decisions: anything the human needs to decide before merging
 
 ## Cost
 
-- The harness records what each session spends in `.agent/costs.jsonl`
-  (for Pi, `.pi/extensions/ledger.ts` does it). Never edit that file.
-- Cost is grouped by branch, so keep one task on one branch.
-- `scripts/cost` prints spend and verify results per branch.
+- The harness records what each session spends in the cost ledger (for Pi,
+  `.pi/extensions/ledger.ts` does it). Never write to the ledger yourself.
+- Spend is tagged with a cost bucket (a ticket id or feature) and the branch.
+  The human picks the bucket when a session starts; do not ask about it.
+- Keep one task on one branch so its cost adds up in one place.
+- `scripts/cost` prints spend and verify results per branch;
+  `scripts/cost --bucket <name>` lists a bucket's sessions.
 - Spend tokens where they help: read the parts of files you need, do not dump
   large outputs into the conversation, use the verify logs instead of re-running
   everything to see one error.

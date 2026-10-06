@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 // @ts-expect-error plain ESM without type declarations
-import { branchDetail, byBranch } from "../kit/scripts/lib/cost.mjs";
+import { byBranch, detail } from "../kit/scripts/lib/cost.mjs";
 
 const cost = (branch: string, session: string, usd: number, ts: string) => ({
 	v: 1, ts, tool: "pi", session, branch, usd,
@@ -22,8 +22,9 @@ test("groups spend, sessions and verify runs by branch, newest first", () => {
 	assert.equal(`${a.verifyPasses}/${a.verifyRuns}`, "1/2");
 });
 
-test("splits one branch by model and session", () => {
-	const detail = branchDetail([cost("feat/a", "s1", 1, "2026-10-01T10:00:00Z"), cost("feat/a", "s2", 0.5, "2026-10-01T12:00:00Z"), cost("main", "s3", 9, "2026-10-01T12:00:00Z")], "feat/a");
-	assert.equal(detail.models[0].usd, 1.5);
-	assert.equal(detail.sessions.length, 2);
+test("splits lines by model and by session, oldest session first", () => {
+	const d = detail([cost("feat/b", "s2", 0.5, "2026-10-01T12:00:00Z"), cost("feat/a", "s1", 1, "2026-10-01T10:00:00Z"), cost("feat/b", "s1", 0.25, "2026-10-01T13:00:00Z")]);
+	assert.equal(d.usd, 1.75);
+	assert.equal(d.models[0].usd, 1.75);
+	assert.deepEqual(d.sessions.map((s: { session: string; branches: string[] }) => [s.session, s.branches]), [["pi:s1", ["feat/a", "feat/b"]], ["pi:s2", ["feat/b"]]]);
 });
