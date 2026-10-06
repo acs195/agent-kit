@@ -1,0 +1,13 @@
+#!/usr/bin/env bash
+# The one command that decides whether work is done. Agents run it before
+# claiming done; the pre-push hook runs it before every push.
+#
+# Edit STEPS for this project: each entry is "name|command", run from the repo
+# root. Keep it fast enough that running it after every step is not a chore.
+
+STEPS=(
+	"types|npx tsc --noEmit"
+	"test|npm test"
+)
+
+source "$(dirname "$0")/lib/verify-runner.sh"

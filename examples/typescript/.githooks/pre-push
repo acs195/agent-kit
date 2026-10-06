@@ -1,0 +1,4 @@
+#!/usr/bin/env bash
+# Managed by agent-kit. Runs scripts/verify before every push.
+# Bypass once, knowingly: git push --no-verify
+exec "$(git rev-parse --show-toplevel)/scripts/verify"

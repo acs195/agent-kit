@@ -1,0 +1,4 @@
+node_modules/
+
+# agent-kit: cost ledger and verify logs, local to this machine
+.agent/

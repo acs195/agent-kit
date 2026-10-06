@@ -1,0 +1,12 @@
+{
+	"name": "agent-kit-example-typescript",
+	"private": true,
+	"type": "module",
+	"scripts": {
+		"test": "node --test test/*.test.ts"
+	},
+	"devDependencies": {
+		"@types/node": "^26.6.4",
+		"typescript": "^7.0.2"
+	}
+}

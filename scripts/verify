@@ -1,0 +1,11 @@
+#!/usr/bin/env bash
+# Verify for agent-kit itself: the kit's own tests, then the TypeScript example
+# with the kit installed in it.
+
+STEPS=(
+	"shell|bash -n install.sh kit/scripts/cost kit/scripts/lib/verify-runner.sh kit/.githooks/pre-push presets/*/verify"
+	"test|node --test tests/*.test.ts"
+	"example-ts|./install.sh examples/typescript --no-hooks >/dev/null && git diff --exit-code -- examples/typescript && examples/typescript/scripts/verify"
+)
+
+source "$(dirname "$0")/../kit/scripts/lib/verify-runner.sh"
