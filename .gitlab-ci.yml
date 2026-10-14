@@ -1,0 +1,13 @@
+# Runs the kit's own scripts/verify. The Pi end-to-end test skips itself here,
+# since the image has no pi installed.
+
+verify:
+  image: node:22
+  script:
+    - npm ci --prefix examples/typescript
+    - scripts/verify
+  artifacts:
+    when: on_failure
+    paths:
+      - .agent/verify/
+    expire_in: 1 week

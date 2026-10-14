@@ -1,0 +1,14 @@
+# Created by agent-kit; the project owns it. Runs scripts/verify, the same gate
+# as the pre-push hook, so a push made with --no-verify is still checked.
+# Add jobs freely, but keep scripts/verify the one definition of done.
+
+verify:
+  image: node:22
+  script:
+    - npm ci
+    - scripts/verify
+  artifacts:
+    when: on_failure
+    paths:
+      - .agent/verify/
+    expire_in: 1 week

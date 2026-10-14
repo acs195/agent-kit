@@ -13,6 +13,8 @@ work gets done, checks that it was actually done, and measures what it cost.
   bucket** (a ticket id, a feature) and the branch, so cost adds up per feature
   across sessions. The Pi extension writes it.
 - **`scripts/cost`** reports spend per bucket or per branch, with verify results.
+- **A CI config** (GitLab or GitHub) runs the same `scripts/verify`, so a push
+  made with `--no-verify` is still checked.
 
 AGENTS.md is guidance; the scripts and hooks are what enforce it. An agent can
 ignore a paragraph, but it can't push past a failing hook without `--no-verify`.
@@ -22,6 +24,7 @@ ignore a paragraph, but it can't push past a failing hook without `--no-verify`.
 - [Start a new project](#start-a-new-project)
 - [Add to an existing project](#add-to-an-existing-project)
 - [Update the kit in a project](#update-the-kit-in-a-project)
+- [CI](#ci)
 - [Day to day](#day-to-day)
 - [Cost buckets](#cost-buckets)
 - [How the ledger counts](#how-the-ledger-counts)
@@ -45,9 +48,12 @@ ignore a paragraph, but it can't push past a failing hook without `--no-verify`.
    it, what is off-limits, known gotchas. Leave the rest as it is.
 5. **Set the `STEPS` in `scripts/verify`** (for example `pnpm check`,
    `pnpm test`, `pnpm build`) and run `scripts/verify` until it passes.
-6. **Commit the setup to `main`.** This is the one commit that goes straight
+6. **Check the CI config** the installer created (see [CI](#ci)). Its job
+   installs dependencies, then runs `scripts/verify`; adjust the image or the
+   install command if your project differs.
+7. **Commit the setup to `main`.** This is the one commit that goes straight
    there; from now on, work happens on branches.
-7. **Start Pi in the project** and accept project trust once, so
+8. **Start Pi in the project** and accept project trust once, so
    `.pi/extensions/ledger.ts` loads. Your first prompt opens the
    [cost bucket](#cost-buckets) picker.
 
@@ -67,10 +73,13 @@ ignore a paragraph, but it can't push past a failing hook without `--no-verify`.
 5. **Run `scripts/verify` until it passes.** If an existing check fails, fix it
    or drop that step for now and note it; a gate that is always red gets
    ignored.
-6. **Commit, merge into `main` and push.** The pre-push hook now runs verify
+6. **Wire up CI.** If the project had no CI config, the installer created one.
+   If it had one without `scripts/verify`, the installer kept it and printed
+   the template to copy the job from (see [CI](#ci)).
+7. **Commit, merge into `main` and push.** The pre-push hook now runs verify
    before every push, yours included. Skip it once with `git push --no-verify`,
    or turn it off with `git config --unset core.hooksPath`.
-7. **Start Pi in the project** and accept project trust once.
+8. **Start Pi in the project** and accept project trust once.
 
 Installing with `--no-hooks` leaves `core.hooksPath` alone, for projects that
 already manage their own git hooks.
@@ -90,6 +99,7 @@ files the project owns:
 | `scripts/lib/` (verify runner, cost report, ledger store), `scripts/cost` | `AGENTS.md` |
 | `.githooks/pre-push` | `CLAUDE.md` |
 | `.pi/extensions/ledger.ts` | `scripts/verify` (its `STEPS`) |
+| | the CI config (`.gitlab-ci.yml` or `.github/workflows/verify.yml`) |
 
 Changes to `kit/AGENTS.md` therefore don't reach existing projects on their
 own. Copy over the sections that changed, leaving the Project section alone.
@@ -97,6 +107,25 @@ own. Copy over the sections that changed, leaving the Project section alone.
 The installer also adds `.agent/` to `.gitignore`: by default the ledger and
 verify logs stay local to the machine (see
 [Where the ledger lives](#where-the-ledger-lives)).
+
+## CI
+
+The installer adds a CI config that installs dependencies and runs
+`scripts/verify`, the same gate as the pre-push hook. The hook can be skipped
+(`--no-verify`, or no `core.hooksPath` on a fresh clone); CI can't. On failure
+the job keeps `.agent/verify/` as an artifact, so the step logs are there to read.
+
+| `origin` | File created |
+|---|---|
+| on `github.com` | `.github/workflows/verify.yml` (on pushes to `main` and on pull requests) |
+| on a host with `gitlab` in its name | `.gitlab-ci.yml` (on every push) |
+| anything else, or no remote | nothing |
+
+`--ci gitlab|github|none` overrides the guess. The CI config is the project's:
+it is created once and never overwritten, so add jobs to it freely. If the
+file already exists and doesn't mention `scripts/verify`, the installer leaves
+it alone and prints which template to copy the job from. Templates live next
+to the verify preset, in `presets/<stack>/gitlab-ci.yml` and `github-ci.yml`.
 
 ## Day to day
 
@@ -192,10 +221,11 @@ projects; branch reports filter to the current project.
 
 ```
 kit/              files install.sh copies into a project
-presets/          scripts/verify templates, one per stack (typescript for now)
+presets/          scripts/verify and CI templates, one set per stack (typescript for now)
 examples/         a project with the kit installed
 tests/            tests for the kit, including Pi end to end with a fake provider
 scripts/verify    the kit's own verify
+.gitlab-ci.yml    runs it in CI
 ```
 
 ## Not yet
@@ -204,4 +234,3 @@ scripts/verify    the kit's own verify
 - A Claude Code and Codex adapter that writes the same ledger from their
   session logs (they would take the bucket from `AGENT_BUCKET`).
 - A remote store.
-- A CI template that runs `scripts/verify`.
