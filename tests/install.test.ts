@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
-import { existsSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
@@ -16,9 +16,10 @@ function project(): string {
 test("installs the kit, keeps project files on update, records verify results", () => {
 	const dir = project();
 	execFileSync(join(kit, "install.sh"), [dir]);
-	for (const f of ["AGENTS.md", "CLAUDE.md", "scripts/verify", "scripts/cost", ".githooks/pre-push", ".pi/extensions/ledger.ts"]) {
+	for (const f of ["AGENTS.md", "CLAUDE.md", "scripts/verify", "scripts/lib/verify-runner.sh", ".githooks/pre-push"]) {
 		assert.ok(existsSync(join(dir, f)), f);
 	}
+	for (const f of ["scripts/cost", ".pi"]) assert.ok(!existsSync(join(dir, f)), `${f} is user-level now`);
 	assert.equal(execFileSync("git", ["-C", dir, "config", "core.hooksPath"], { encoding: "utf8" }).trim(), ".githooks");
 
 	writeFileSync(join(dir, "AGENTS.md"), "# mine\n");
@@ -65,6 +66,19 @@ test("keeps an existing CI config and says when it lacks scripts/verify", () => 
 	const out = execFileSync(join(kit, "install.sh"), [dir, "--ci", "gitlab"], { encoding: "utf8" });
 	assert.equal(readFileSync(join(dir, ".gitlab-ci.yml"), "utf8"), "build:\n  script: make\n");
 	assert.match(out, /kept {5}\.gitlab-ci\.yml \(add a job that runs scripts\/verify/);
+});
+
+test("--user installs the Pi extension and agent-cost for every directory", () => {
+	const home = mkdtempSync(join(tmpdir(), "agent-kit-home-"));
+	const env = { ...process.env, HOME: home, AGENT_LEDGER: "" };
+	const out = execFileSync(join(kit, "install.sh"), ["--user"], { encoding: "utf8", env });
+	const extension = readFileSync(join(home, ".pi/agent/extensions/agent-kit-ledger.ts"), "utf8");
+	assert.match(extension, new RegExp(`export \\{ default \\} from "${kit}/user/pi/ledger.ts";`));
+	assert.equal(realpathSync(join(home, ".local/bin/agent-cost")), join(kit, "user/bin/agent-cost"));
+	assert.match(out, new RegExp(`ledger {3}${home}/.agent-kit/ledger.jsonl`));
+
+	const report = execFileSync(join(home, ".local/bin/agent-cost"), ["--projects", "--json"], { encoding: "utf8", env, cwd: home });
+	assert.deepEqual(JSON.parse(report), []);
 });
 
 test("refuses a directory that is not a git repository", () => {

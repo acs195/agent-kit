@@ -1,25 +1,24 @@
-// Managed by agent-kit; change it there, not in the project.
-//
-// Reports the cost ledger (see ledger.mjs) by branch or by bucket, with the
-// verify results that scripts/verify keeps in .agent/verify.jsonl.
+// agent-cost: reports the cost ledger (see ledger.mjs) by project, branch or
+// bucket, with the verify results that a project's scripts/verify keeps in
+// .agent/verify.jsonl. Run it from any directory.
 
-import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
-import { bucketSummaries, openStore, projectName } from "./ledger.mjs";
+import { bucketSummaries, openStore, projectName, projectRoot } from "./ledger.mjs";
 
-const HELP = `usage: scripts/cost [--branch <name> | --buckets | --bucket <name>] [--json]
+const HELP = `usage: agent-cost [--projects | --branch <name> | --buckets | --bucket <name>] [--json]
 
   (no flags)       spend and verify results for every branch of this project
-  --branch <name>  one branch, split by model and by session
+  --projects       every project: total, sessions, first and last use
+  --branch <name>  one branch of this project, split by model and by session
   --buckets        every cost bucket, across projects
   --bucket <name>  one bucket: each session with its date, project, branch and cost
   --json           machine-readable output
-  --dir <repo>     project root (scripts/cost passes its own)
+  --dir <path>     the project to report on (default: the one holding this directory)
 
-The ledger is .agent/costs.jsonl unless AGENT_LEDGER points elsewhere.`;
+The ledger is ~/.agent-kit/ledger.jsonl unless AGENT_LEDGER points elsewhere.`;
 
 export function readJsonl(path) {
 	if (!existsSync(path)) return [];
@@ -57,6 +56,23 @@ export function byBranch(costs, verifies) {
 		r.verifyRuns += 1;
 		if (v.ok) r.verifyPasses += 1;
 		if (v.ts > r.last) r.last = v.ts;
+	}
+	return [...rows.values()]
+		.map((r) => ({ ...r, sessions: r.sessions.size }))
+		.sort((a, b) => b.last.localeCompare(a.last));
+}
+
+/** Totals per project, most recently used first. */
+export function byProject(costs) {
+	const rows = new Map();
+	for (const c of costs) {
+		const name = c.project ?? "-";
+		const r = rows.get(name) ?? { project: name, usd: 0, sessions: new Set(), first: c.ts, last: c.ts };
+		r.usd += c.usd ?? 0;
+		r.sessions.add(`${c.tool}:${c.session}`);
+		if (c.ts < r.first) r.first = c.ts;
+		if (c.ts > r.last) r.last = c.ts;
+		rows.set(name, r);
 	}
 	return [...rows.values()]
 		.map((r) => ({ ...r, sessions: r.sessions.size }))
@@ -124,6 +140,7 @@ async function main() {
 			branch: { type: "string" },
 			bucket: { type: "string" },
 			buckets: { type: "boolean", default: false },
+			projects: { type: "boolean", default: false },
 			json: { type: "boolean", default: false },
 			dir: { type: "string" },
 			help: { type: "boolean", short: "h", default: false },
@@ -131,17 +148,26 @@ async function main() {
 	});
 	if (values.help) return console.log(HELP);
 
-	let dir = values.dir;
-	if (!dir) {
-		try {
-			dir = execFileSync("git", ["rev-parse", "--show-toplevel"], { encoding: "utf8" }).trim();
-		} catch {
-			dir = process.cwd();
-		}
-	}
+	const dir = projectRoot(values.dir ?? process.cwd());
 	const store = openStore(dir);
 	const print = (data, text) => (values.json ? console.log(JSON.stringify(data, null, 2)) : text());
 
+	if (values.projects) {
+		const rows = byProject(await store.read());
+		return print(rows, () => {
+			if (rows.length === 0) return console.log(`No spend yet in ${store.describe()}.`);
+			const total = rows.reduce((n, r) => n + r.usd, 0);
+			console.log(
+				table(
+					["project", "usd", "sessions", "first", "last"],
+					[
+						...rows.map((r) => [r.project, usd(r.usd), r.sessions, r.first.slice(0, 10), r.last.slice(0, 10)]),
+						["total", usd(total), "", "", ""],
+					],
+				),
+			);
+		});
+	}
 	if (values.buckets) {
 		const rows = bucketSummaries(await store.read());
 		return print(rows, () => {
@@ -159,16 +185,16 @@ async function main() {
 		return print(d, () => printDetail(`bucket ${values.bucket}`, d, true));
 	}
 
-	// Branch views are per project; lines written before projects were recorded count as this one.
+	// Branch views are per project.
 	const project = projectName(dir);
-	const costs = (await store.read()).filter((c) => !c.project || c.project === project);
+	const costs = await store.read({ project });
 	if (values.branch !== undefined) {
 		const d = detail(costs.filter((c) => c.branch === values.branch));
 		return print(d, () => printDetail(values.branch, d, false));
 	}
 	const rows = byBranch(costs, readJsonl(join(dir, ".agent/verify.jsonl")));
 	print(rows, () => {
-		if (rows.length === 0) return console.log("No sessions or verify runs recorded yet.");
+		if (rows.length === 0) return console.log(`No sessions or verify runs recorded yet for ${project}.`);
 		const total = rows.reduce((n, r) => n + r.usd, 0);
 		console.log(
 			table(
@@ -184,7 +210,7 @@ async function main() {
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === resolve(process.argv[1])) {
 	main().catch((error) => {
-		console.error(`scripts/cost: ${error.message}`);
+		console.error(`agent-cost: ${error.message}`);
 		process.exit(1);
 	});
 }

@@ -1,13 +1,17 @@
 #!/usr/bin/env bash
-# Installs agent-kit into a git repository, or updates it.
+# Installs agent-kit for this user, into a git repository, or both.
 #
+#   ./install.sh --user
 #   ./install.sh <project-dir> [--preset typescript] [--no-hooks]
 #                [--ci gitlab|github|none]
 #
-# Kit-owned files are always overwritten; rerunning is how a project updates.
-# Project-owned files (AGENTS.md, CLAUDE.md, scripts/verify, the CI config) are
-# created only when missing, so a project's edits to them survive. --ci picks
-# the CI config; by default it follows the origin remote's host.
+# --user, once per machine: the Pi cost ledger extension for every directory
+# (~/.pi/agent/extensions/agent-kit-ledger.ts) and agent-cost in ~/.local/bin,
+# both loading from this checkout. The ledger is ~/.agent-kit/ledger.jsonl.
+# In a project: kit-owned files are always overwritten; rerunning is how a
+# project updates. Project-owned files (AGENTS.md, CLAUDE.md, scripts/verify,
+# the CI config) are created only when missing, so a project's edits to them
+# survive. --ci picks the CI config; by default it follows the origin remote.
 set -euo pipefail
 
 kit=$(cd "$(dirname "$0")" && pwd)
@@ -15,28 +19,42 @@ target=""
 preset=typescript
 hooks=true
 ci=auto
+user=false
 while (($#)); do
 	case $1 in
 	--preset) preset=${2:?--preset needs a name}; shift 2 ;;
 	--no-hooks) hooks=false; shift ;;
+	--user) user=true; shift ;;
 	--ci) ci=${2:?--ci needs gitlab, github or none}; shift 2 ;;
-	-h | --help) sed -n '2,11p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+	-h | --help) sed -n '2,15p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
 	*) target=$1; shift ;;
 	esac
 done
-[[ -n $target ]] || { echo "usage: install.sh <project-dir> [--preset name] [--no-hooks] [--ci gitlab|github|none]" >&2; exit 2; }
+extension=$HOME/.pi/agent/extensions/agent-kit-ledger.ts
+if [[ $user == true ]]; then
+	mkdir -p "$(dirname "$extension")" "$HOME/.local/bin" "$HOME/.agent-kit"
+	printf '// Written by agent-kit install.sh --user: the cost ledger, loaded from the kit checkout.\nexport { default } from "%s";\n' \
+		"$kit/user/pi/ledger.ts" >"$extension"
+	echo "updated  $extension"
+	ln -sfn "$kit/user/bin/agent-cost" "$HOME/.local/bin/agent-cost"
+	echo "linked   $HOME/.local/bin/agent-cost"
+	case ":$PATH:" in
+	*":$HOME/.local/bin:"*) ;;
+	*) echo "note     $HOME/.local/bin is not on PATH; add it to run agent-cost" ;;
+	esac
+	echo "ledger   ${AGENT_LEDGER:-$HOME/.agent-kit/ledger.jsonl}"
+	[[ -n $target ]] || exit 0
+	echo
+fi
+[[ -n $target ]] || { echo "usage: install.sh --user | <project-dir> [--preset name] [--no-hooks] [--ci gitlab|github|none]" >&2; exit 2; }
 [[ $ci =~ ^(auto|gitlab|github|none)$ ]] || { echo "unknown --ci: $ci (have: gitlab, github, none)" >&2; exit 2; }
 [[ -f $kit/presets/$preset/verify ]] || { echo "unknown preset: $preset (have: $(ls "$kit/presets"))" >&2; exit 2; }
 cd "$target"
 git rev-parse --git-dir >/dev/null 2>&1 || { echo "$target is not a git repository" >&2; exit 1; }
 
 owned=(
-	scripts/cost
-	scripts/lib/cost.mjs
-	scripts/lib/ledger.mjs
 	scripts/lib/verify-runner.sh
 	.githooks/pre-push
-	.pi/extensions/ledger.ts
 )
 for f in "${owned[@]}"; do
 	mkdir -p "$(dirname "$f")"
@@ -79,11 +97,11 @@ elif [[ -e $ci_file ]] && ! grep -q 'scripts/verify' "$ci_file"; then
 else
 	copy_if_missing "$ci_template" "$ci_file"
 fi
-chmod +x scripts/verify scripts/cost .githooks/pre-push
+chmod +x scripts/verify .githooks/pre-push
 
 touch .gitignore
 if ! grep -qxF '.agent/' .gitignore; then
-	printf '\n# agent-kit: cost ledger and verify logs, local to this machine\n.agent/\n' >>.gitignore
+	printf '\n# agent-kit: verify logs, local to this machine\n.agent/\n' >>.gitignore
 	echo "updated  .gitignore"
 fi
 
@@ -99,5 +117,5 @@ Next:
   2. Set the STEPS in scripts/verify, then run it until it passes.
   3. If no CI config was created, run scripts/verify in your CI (templates:
      $kit/presets/$preset/*-ci.yml).
-  4. Start Pi here and accept project trust so .pi/extensions/ledger.ts loads.
 EOF
+[[ -f $extension ]] || echo "  4. Run $kit/install.sh --user once, so Pi records what sessions cost."

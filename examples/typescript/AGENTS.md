@@ -69,8 +69,8 @@ All of these hold on the last commit of the branch:
   `@ts-ignore`, `# type: ignore`, `any` or lint-disable comments, no loosened
   config. If one is truly needed, call it out in the hand-off with the reason.
 - Do not edit `scripts/verify` or CI unless the task is about them. Never edit
-  `scripts/lib/`, `scripts/cost`, `.githooks/` or `.pi/extensions/ledger.ts`:
-  agent-kit manages them and overwrites local changes.
+  `scripts/lib/` or `.githooks/`: agent-kit manages them and overwrites local
+  changes.
 - If verify fails for a reason unrelated to your change, stop and report it.
   Do not quietly fix unrelated code.
 - Back claims with evidence: `file:line`, a test name, or command output.
@@ -107,13 +107,14 @@ Decisions: anything the human needs to decide before merging
 
 ## Cost
 
-- The harness records what each session spends in the cost ledger (for Pi,
-  `.pi/extensions/ledger.ts` does it). Never write to the ledger yourself.
+- The harness records what each session spends in the user's cost ledger
+  (`~/.agent-kit/ledger.jsonl`; for Pi, an extension agent-kit installs per
+  user). Never write to the ledger yourself.
 - Spend is tagged with a cost bucket (a ticket id or feature) and the branch.
   The human picks the bucket when a session starts; do not ask about it.
 - Keep one task on one branch so its cost adds up in one place.
-- `scripts/cost` prints spend and verify results per branch;
-  `scripts/cost --bucket <name>` lists a bucket's sessions.
+- `agent-cost` prints spend and verify results per branch;
+  `agent-cost --bucket <name>` lists a bucket's sessions.
 - Spend tokens where they help: read the parts of files you need, do not dump
   large outputs into the conversation, use the verify logs instead of re-running
   everything to see one error.
