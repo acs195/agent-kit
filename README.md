@@ -12,8 +12,9 @@ work gets done, checks that it was actually done, and measures what it cost.
 - **The ledger** records what each agent session spent, tagged with a **cost
   bucket** (a ticket id, a feature), the project and the branch, so cost adds
   up per feature across sessions. It is one file per user,
-  `~/.agent-kit/ledger.jsonl`, written by a Pi extension that runs in every
-  directory: in a project, in a plain git repo, or in a folder with no git at all.
+  `~/.agent-kit/ledger.jsonl`, written by a Pi extension and by Claude Code
+  hooks that run in every directory: in a project, in a plain git repo, or in a
+  folder with no git at all.
 - **`agent-cost`** reports spend per project, bucket or branch, with verify
   results, from any directory.
 - **A CI config** (GitLab or GitHub) runs the same `scripts/verify`, so a push
@@ -32,6 +33,7 @@ ignore a paragraph, but it can't push past a failing hook without `--no-verify`.
 - [CI](#ci)
 - [Day to day](#day-to-day)
 - [Cost buckets](#cost-buckets)
+- [Claude Code](#claude-code)
 - [How the ledger counts](#how-the-ledger-counts)
 - [Where the ledger lives](#where-the-ledger-lives)
 - [Layout](#layout)
@@ -44,19 +46,24 @@ git clone <agent-kit remote> /media/nothing/warehouse/dev/agent-kit
 /media/nothing/warehouse/dev/agent-kit/install.sh --user
 ```
 
-This writes `~/.pi/agent/extensions/agent-kit-ledger.ts`, which loads the
-ledger extension from the checkout, and links `agent-cost` into
-`~/.local/bin`. Both run the code in the checkout, so `git pull` there updates
-them. Pi loads the extension in every directory, without project trust.
+This sets up three things, all running the code in the checkout, so `git pull`
+there updates them:
+
+- `~/.pi/agent/extensions/agent-kit-ledger.ts`, which loads the Pi ledger
+  extension. Pi loads it in every directory, without project trust.
+- Ledger hooks in `~/.claude/settings.json` for Claude Code (if `~/.claude`
+  exists). The first change keeps the original as
+  `settings.json.agent-kit.bak`. See [Claude Code](#claude-code).
+- `agent-cost` in `~/.local/bin`.
 
 Rerun `install.sh --user` if you move the checkout.
 
 ## Use it outside a project
 
-Nothing to install per directory: start Pi anywhere. The extension records the
-session's spend against the nearest directory holding an `AGENTS.md`, else the
-git repo's top level, else the directory Pi started in. The bucket picker works
-as usual.
+Nothing to install per directory: start Pi or Claude Code anywhere. Spend is
+recorded against the nearest directory holding an `AGENTS.md`, else the git
+repo's top level, else the directory the session runs in. The bucket picker
+works as usual in Pi.
 
 | Where Pi runs | Project name in the ledger | Branch |
 |---|---|---|
@@ -224,11 +231,42 @@ The picker opens on the first prompt rather than at startup because Pi cannot
 keep a dialog open while it is still starting. Nothing is spent before that
 prompt anyway.
 
+## Claude Code
+
+Claude Code sessions go into the same ledger, with `tool: "claude-code"`.
+`install.sh --user` registers `user/claude/ledger.mjs` as a `Stop`,
+`SubagentStop` and `SessionEnd` hook. Each run reads the session's transcript
+(`~/.claude/projects/…/<session>.jsonl`) and its subagents' transcripts, and
+appends one line per project and branch for the API responses it has not
+counted yet.
+
+- **Cost** is computed from the token counts, since transcripts carry no
+  dollars: Anthropic API list prices from `user/lib/prices.mjs` (dated; update
+  it when prices change), including both cache-write durations, fast mode,
+  US-only inference and web searches. On a Claude subscription this is what the
+  same usage would cost on the API. Bedrock and Vertex prices are not modelled.
+  A model missing from the table is recorded at $0, with `unpriced: true`.
+- **Counting starts fresh** at the hook's first run: earlier responses, also
+  those in a session you resume, are never counted. State is in
+  `~/.agent-kit/claude-code/` (`since`, and `seen`, the message ids counted).
+- **Each response counts once**, by message id, across all sessions: resuming
+  or forking copies earlier responses into a new transcript, and they are
+  skipped there.
+- **Branch and project** come from each response (Claude Code records the cwd
+  and git branch with it), so a session that switches branches splits its cost.
+- **Bucket:** there is no picker. Start Claude Code with `AGENT_BUCKET=PROJ-1`
+  (or `none`). Otherwise a session keeps the bucket it started with: the
+  branch's last bucket in that project, or a ticket id in the branch name.
+- **The hook never blocks Claude Code:** errors go to stderr and it exits 0.
+  Spend it could not record is picked up by its next run.
+
 ## How the ledger counts
 
 Each line in the ledger is a delta: the usage since that session's
-previous line, tagged with the branch checked out at the time. Lines are
-written whenever Pi settles after a prompt and when the session ends. As a result:
+previous line, tagged with the branch checked out at the time. Pi writes lines
+whenever it settles after a prompt and when the session ends; Claude Code's
+hooks at the end of each turn and session (see [Claude Code](#claude-code)).
+As a result:
 
 - summing lines never double counts;
 - a session that switches branches splits its cost between them;
@@ -256,14 +294,14 @@ A store has three methods: `append(line)`, `read(query)` and `describe()`.
 To report to a central service, add a store to `openStore()`, for example one
 for `https://` that POSTs lines and GETs them back with the query as
 parameters, and set `AGENT_LEDGER` to its URL on each machine. The Pi
-extension and `agent-cost` don't change. Project and bucket reports
+extension, the Claude Code hook and `agent-cost` don't change. Project and bucket reports
 span projects; branch reports filter to the current project.
 
 ## Layout
 
 ```
 kit/              files install.sh copies into a project
-user/             installed once per user, run from here: Pi ledger extension, agent-cost
+user/             installed once per user, run from here: Pi extension, Claude Code hook, prices, agent-cost
 presets/          scripts/verify and CI templates, one set per stack (typescript for now)
 examples/         a project with the kit installed
 tests/            tests for the kit, including Pi end to end with a fake provider
@@ -274,6 +312,6 @@ scripts/verify    the kit's own verify
 ## Not yet
 
 - A Python preset and example.
-- A Claude Code and Codex adapter that writes the same ledger from their
-  session logs (they would take the bucket from `AGENT_BUCKET`).
+- A Codex adapter that writes the same ledger from its session logs.
+- Switching a Claude Code session's bucket mid-session (Pi has `/bucket`).
 - A remote store.

@@ -107,8 +107,8 @@ Decisions: anything the human needs to decide before merging
 ## Cost
 
 - The harness records what each session spends in the user's cost ledger
-  (`~/.agent-kit/ledger.jsonl`; for Pi, an extension agent-kit installs per
-  user). Never write to the ledger yourself.
+  (`~/.agent-kit/ledger.jsonl`; for Pi an extension, for Claude Code hooks,
+  both installed per user by agent-kit). Never write to the ledger yourself.
 - Spend is tagged with a cost bucket (a ticket id or feature) and the branch.
   The human picks the bucket when a session starts; do not ask about it.
 - Keep one task on one branch so its cost adds up in one place.

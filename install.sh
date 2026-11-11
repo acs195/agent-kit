@@ -6,8 +6,10 @@
 #                [--ci gitlab|github|none]
 #
 # --user, once per machine: the Pi cost ledger extension for every directory
-# (~/.pi/agent/extensions/agent-kit-ledger.ts) and agent-cost in ~/.local/bin,
-# both loading from this checkout. The ledger is ~/.agent-kit/ledger.jsonl.
+# (~/.pi/agent/extensions/agent-kit-ledger.ts), the Claude Code ledger hooks
+# (in ~/.claude/settings.json, if ~/.claude exists) and agent-cost in
+# ~/.local/bin, all running from this checkout. The ledger is
+# ~/.agent-kit/ledger.jsonl.
 # In a project: kit-owned files are always overwritten; rerunning is how a
 # project updates. Project-owned files (AGENTS.md, CLAUDE.md, scripts/verify,
 # the CI config) are created only when missing, so a project's edits to them
@@ -26,7 +28,7 @@ while (($#)); do
 	--no-hooks) hooks=false; shift ;;
 	--user) user=true; shift ;;
 	--ci) ci=${2:?--ci needs gitlab, github or none}; shift 2 ;;
-	-h | --help) sed -n '2,15p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+	-h | --help) sed -n '2,16p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
 	*) target=$1; shift ;;
 	esac
 done
@@ -38,6 +40,12 @@ if [[ $user == true ]]; then
 	echo "updated  $extension"
 	ln -sfn "$kit/user/bin/agent-cost" "$HOME/.local/bin/agent-cost"
 	echo "linked   $HOME/.local/bin/agent-cost"
+	if [[ -d $HOME/.claude ]]; then
+		node "$kit/user/claude/settings.mjs" "$HOME/.claude/settings.json" "node \"$kit/user/claude/ledger.mjs\""
+		echo "updated  $HOME/.claude/settings.json (Stop, SubagentStop and SessionEnd ledger hooks)"
+	else
+		echo "skipped  Claude Code hooks (no ~/.claude)"
+	fi
 	case ":$PATH:" in
 	*":$HOME/.local/bin:"*) ;;
 	*) echo "note     $HOME/.local/bin is not on PATH; add it to run agent-cost" ;;
