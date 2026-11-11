@@ -14,9 +14,9 @@
 // and `seen` (message ids already counted). The hook never fails the turn:
 // errors go to stderr and it exits 0.
 
-import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { homedir, hostname } from "node:os";
-import { basename, dirname, join, resolve } from "node:path";
+import { basename, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { bucketFromBranch, git, openStore, projectName, projectRoot } from "../lib/ledger.mjs";
 import { modelId, priceUsage } from "../lib/prices.mjs";
@@ -197,7 +197,7 @@ export async function record(input, env = process.env) {
 	});
 }
 
-if (process.argv[1] && fileURLToPath(import.meta.url) === resolve(process.argv[1])) {
+if (process.argv[1] && fileURLToPath(import.meta.url) === realpathSync(process.argv[1])) {
 	let text = "";
 	process.stdin.setEncoding("utf8");
 	process.stdin.on("data", (chunk) => (text += chunk));

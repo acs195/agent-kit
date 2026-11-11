@@ -42,8 +42,8 @@ ignore a paragraph, but it can't push past a failing hook without `--no-verify`.
 ## Set up once per machine
 
 ```bash
-git clone <agent-kit remote> /media/nothing/warehouse/dev/agent-kit
-/media/nothing/warehouse/dev/agent-kit/install.sh --user
+git clone <agent-kit remote> ~/warehouse/dev/agent-kit
+~/warehouse/dev/agent-kit/install.sh --user
 ```
 
 This sets up three things, all running the code in the checkout, so `git pull`
@@ -86,7 +86,7 @@ install the kit into a git repo (below).
    ```
 2. **Scaffold the app** however you normally do: copy a skeleton, or run your
    framework's generator.
-3. **Install the kit:** `/media/nothing/warehouse/dev/agent-kit/install.sh .`
+3. **Install the kit:** `~/warehouse/dev/agent-kit/install.sh .`
 4. **Fill in the Project section of `AGENTS.md`**: what it is, stack, how to run
    it, what is off-limits, known gotchas. Leave the rest as it is.
 5. **Set the `STEPS` in `scripts/verify`** (for example `pnpm check`,
@@ -103,7 +103,7 @@ install the kit into a git repo (below).
 ## Add to an existing project
 
 1. **Start from a clean `main`**, then branch: `git switch -c chore/agent-kit`.
-2. **Install the kit:** `/media/nothing/warehouse/dev/agent-kit/install.sh .`
+2. **Install the kit:** `~/warehouse/dev/agent-kit/install.sh .`
    If the project already has an `AGENTS.md` or `CLAUDE.md`, the installer keeps
    it. Merge the kit's sections in by hand from `kit/AGENTS.md`, and make
    `CLAUDE.md` contain `@AGENTS.md`.
@@ -129,7 +129,7 @@ already manage their own git hooks.
 ## Update the kit in a project
 
 ```bash
-/media/nothing/warehouse/dev/agent-kit/install.sh .     # from the project root, on a branch
+~/warehouse/dev/agent-kit/install.sh .     # from the project root, on a branch
 scripts/verify
 ```
 

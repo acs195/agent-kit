@@ -1,7 +1,7 @@
 // The Claude Code ledger hook, against transcripts shaped like Claude Code's.
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
-import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
@@ -122,7 +122,10 @@ test("the hook reads Claude Code's stdin, and exits 0 even when it cannot record
 	const { project, transcripts, env, ledger } = setup();
 	const main = join(transcripts, "s1.jsonl");
 	writeFileSync(main, response({ id: "m1", session: "s1", cwd: project }));
-	const hook = join(kit, "user/claude/ledger.mjs");
+	// Run through a symlink, as from ~/warehouse when the checkout lives elsewhere.
+	const linked = join(mkdtempSync(join(tmpdir(), "agent-kit-link-")), "kit");
+	symlinkSync(kit, linked);
+	const hook = join(linked, "user/claude/ledger.mjs");
 	const input = JSON.stringify({ session_id: "s1", transcript_path: main, cwd: project, hook_event_name: "Stop" });
 	execFileSync("node", [hook], { input, env: { ...process.env, ...env } });
 	assert.equal(ledger().length, 1);
