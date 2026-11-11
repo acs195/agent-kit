@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
-import { existsSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
@@ -68,10 +68,20 @@ test("keeps an existing CI config and says when it lacks scripts/verify", () => 
 	assert.match(out, /kept {5}\.gitlab-ci\.yml \(add a job that runs scripts\/verify/);
 });
 
-test("--user installs the Pi extension and agent-cost for every directory", () => {
+test("--user installs the Pi extension, the Claude Code hooks and agent-cost", () => {
 	const home = mkdtempSync(join(tmpdir(), "agent-kit-home-"));
 	const env = { ...process.env, HOME: home, AGENT_LEDGER: "" };
+	mkdirSync(join(home, ".claude"));
+	const settings = join(home, ".claude/settings.json");
+	writeFileSync(settings, '{"model": "opus"}');
+	execFileSync(join(kit, "install.sh"), ["--user"], { env });
 	const out = execFileSync(join(kit, "install.sh"), ["--user"], { encoding: "utf8", env });
+	const claude = JSON.parse(readFileSync(settings, "utf8"));
+	assert.equal(claude.model, "opus");
+	for (const event of ["Stop", "SubagentStop", "SessionEnd"]) {
+		assert.deepEqual(claude.hooks[event], [{ hooks: [{ type: "command", command: `node "${kit}/user/claude/ledger.mjs"`, timeout: 30 }] }], event);
+	}
+	assert.equal(readFileSync(`${settings}.agent-kit.bak`, "utf8"), '{"model": "opus"}');
 	const extension = readFileSync(join(home, ".pi/agent/extensions/agent-kit-ledger.ts"), "utf8");
 	assert.match(extension, new RegExp(`export \\{ default \\} from "${kit}/user/pi/ledger.ts";`));
 	assert.equal(realpathSync(join(home, ".local/bin/agent-cost")), join(kit, "user/bin/agent-cost"));
