@@ -7,8 +7,7 @@
 // adding a second copy. The first change keeps a copy of the original next to
 // it, as settings.json.agent-kit.bak.
 
-import { copyFileSync, existsSync, readFileSync, writeFileSync } from "node:fs";
-import { resolve } from "node:path";
+import { copyFileSync, existsSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
 export const EVENTS = ["Stop", "SubagentStop", "SessionEnd"];
@@ -26,7 +25,7 @@ export function withLedgerHooks(settings, command) {
 	return { ...settings, hooks };
 }
 
-if (process.argv[1] && fileURLToPath(import.meta.url) === resolve(process.argv[1])) {
+if (process.argv[1] && fileURLToPath(import.meta.url) === realpathSync(process.argv[1])) {
 	const [file, command] = process.argv.slice(2);
 	const before = existsSync(file) ? readFileSync(file, "utf8") : "{}";
 	const after = `${JSON.stringify(withLedgerHooks(JSON.parse(before), command), null, 2)}\n`;

@@ -2,8 +2,8 @@
 // bucket, with the verify results that a project's scripts/verify keeps in
 // .agent/verify.jsonl. Run it from any directory.
 
-import { existsSync, readFileSync } from "node:fs";
-import { join, resolve } from "node:path";
+import { existsSync, readFileSync, realpathSync } from "node:fs";
+import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 import { bucketSummaries, openStore, projectName, projectRoot } from "./ledger.mjs";
@@ -208,7 +208,7 @@ async function main() {
 	});
 }
 
-if (process.argv[1] && fileURLToPath(import.meta.url) === resolve(process.argv[1])) {
+if (process.argv[1] && fileURLToPath(import.meta.url) === realpathSync(process.argv[1])) {
 	main().catch((error) => {
 		console.error(`agent-cost: ${error.message}`);
 		process.exit(1);
