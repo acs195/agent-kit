@@ -1,7 +1,7 @@
 // End to end against the installed Pi, with a fake provider: no network, no cost.
 import assert from "node:assert/strict";
 import { execFileSync, spawn, spawnSync } from "node:child_process";
-import { mkdtempSync, readdirSync, readFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createInterface } from "node:readline";
@@ -10,17 +10,29 @@ import { test } from "node:test";
 const kit = join(import.meta.dirname, "..");
 const skip = spawnSync("pi", ["--version"]).status !== 0 && "pi not installed";
 
-function project(): string {
+// install.sh --user into a throwaway home; Pi loads the stub it writes there.
+// --no-extensions keeps a real ~/.pi/agent/extensions out of the run.
+const home = mkdtempSync(join(tmpdir(), "agent-kit-pi-home-"));
+if (!skip) execFileSync(join(kit, "install.sh"), ["--user"], { env: { ...process.env, HOME: home } });
+const stub = join(home, ".pi/agent/extensions/agent-kit-ledger.ts");
+
+/** A git repo with the kit installed, or with `git: false` a bare directory. */
+function project({ git = true } = {}): string {
 	const dir = mkdtempSync(join(tmpdir(), "agent-kit-pi-"));
-	execFileSync("git", ["init", "-q", "-b", "main", dir]);
-	execFileSync(join(kit, "install.sh"), [dir]);
+	if (git) {
+		execFileSync("git", ["init", "-q", "-b", "main", dir]);
+		execFileSync(join(kit, "install.sh"), [dir]);
+	}
 	return dir;
 }
 
 const piArgs = (dir: string) => [
-	"--approve", "--offline", "--no-skills", "--session-dir", join(dir, ".sessions"),
-	"-e", join(kit, "tests/fixtures/fake-provider.ts"), "--model", "fake/m1",
+	"--approve", "--offline", "--no-skills", "--no-extensions", "--session-dir", join(dir, ".sessions"),
+	"-e", join(kit, "tests/fixtures/fake-provider.ts"), "-e", stub, "--model", "fake/m1",
 ];
+
+/** Each test's ledger lives in its own directory, never in the real home. */
+const ledgerEnv = (dir: string) => ({ AGENT_LEDGER: `file:${join(dir, ".ledger.jsonl")}` });
 
 /** One prompt in print mode (no UI). */
 function print(dir: string, args: string[], env: Record<string, string> = {}) {
@@ -29,13 +41,13 @@ function print(dir: string, args: string[], env: Record<string, string> = {}) {
 		encoding: "utf8",
 		timeout: 60_000,
 		stdio: ["ignore", "pipe", "pipe"],
-		env: { ...process.env, FAKE_COST: "0.25", AGENT_BUCKET: "", ...env },
+		env: { ...process.env, FAKE_COST: "0.25", AGENT_BUCKET: "", ...ledgerEnv(dir), ...env },
 	});
 	assert.equal(run.status, 0, run.stderr);
 }
 
 const ledger = (dir: string) =>
-	readFileSync(join(dir, ".agent/costs.jsonl"), "utf8").trim().split("\n").map((l) => JSON.parse(l));
+	readFileSync(join(dir, ".ledger.jsonl"), "utf8").trim().split("\n").map((l) => JSON.parse(l));
 
 const sessionId = (dir: string, index = 0) => readdirSync(join(dir, ".sessions")).sort()[index].replace(/^.*_|\.jsonl$/g, "");
 
@@ -65,7 +77,11 @@ test("bucket from --bucket, kept on resume; AGENT_BUCKET=none; guessed from the 
 	print(dir, ["guessed"]);
 	assert.deepEqual(ledger(dir).map((l) => l.bucket), ["PROJ-1", "PROJ-1", null, "PROJ-2"]);
 
-	const report = execFileSync(join(dir, "scripts/cost"), ["--bucket", "PROJ-1", "--json"], { encoding: "utf8" });
+	const report = execFileSync(join(home, ".local/bin/agent-cost"), ["--bucket", "PROJ-1", "--json"], {
+		encoding: "utf8",
+		cwd: dir,
+		env: { ...process.env, ...ledgerEnv(dir) },
+	});
 	const detail = JSON.parse(report);
 	assert.equal(detail.usd, 0.5);
 	assert.equal(detail.sessions.length, 1);
@@ -78,7 +94,7 @@ test("with a UI, the picker opens on the first prompt and a new bucket can be ty
 	const pi = spawn("pi", ["--mode", "rpc", ...piArgs(dir)], {
 		cwd: dir,
 		stdio: ["pipe", "pipe", "ignore"],
-		env: { ...process.env, FAKE_COST: "0.25", AGENT_BUCKET: "" },
+		env: { ...process.env, FAKE_COST: "0.25", AGENT_BUCKET: "", ...ledgerEnv(dir) },
 	});
 	const send = (record: object) => pi.stdin.write(`${JSON.stringify(record)}\n`);
 	const shown: string[][] = [];
@@ -106,4 +122,20 @@ test("with a UI, the picker opens on the first prompt and a new bucket can be ty
 	const today = new Date().toISOString().slice(0, 10);
 	assert.deepEqual(shown[0], [`OLD-1  (suggested, $0.25 · 1 session · ${today})`, "new…", "none"]);
 	assert.deepEqual(ledger(dir).map((l) => l.bucket), ["OLD-1", "PROJ-7"]);
+});
+
+test("records spend in a plain directory, outside any git repository or project", { skip }, () => {
+	const dir = project({ git: false });
+	const sub = join(dir, "notes");
+	mkdirSync(sub);
+	print(sub, ["--bucket", "idea", "hello"]);
+	const [line] = ledger(sub);
+	assert.deepEqual([line.project, line.branch, line.commit, line.bucket, line.usd], [sub, "-", "-", "idea", 0.25]);
+
+	const report = execFileSync(join(home, ".local/bin/agent-cost"), ["--projects", "--json"], {
+		encoding: "utf8",
+		cwd: sub,
+		env: { ...process.env, ...ledgerEnv(sub) },
+	});
+	assert.deepEqual(JSON.parse(report).map((r: { project: string; usd: number }) => [r.project, r.usd]), [[sub, 0.25]]);
 });

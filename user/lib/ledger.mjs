@@ -1,7 +1,7 @@
-// Managed by agent-kit; change it there, not in the project.
-//
 // The cost ledger: where cost lines are stored, and what both the Pi extension
-// and scripts/cost need to know about them.
+// and agent-cost need to know about them. Installed once per user
+// (install.sh --user) and used from the kit checkout, so every directory, in a
+// project or not, writes to the same ledger.
 //
 // Storage sits behind openStore(). Everything else reads and writes through the
 // store it returns, so moving the ledger (to a server several machines report
@@ -11,7 +11,7 @@
 import { execFileSync } from "node:child_process";
 import { appendFileSync, existsSync, mkdirSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
-import { basename, dirname, join, resolve } from "node:path";
+import { dirname, join, resolve } from "node:path";
 
 /**
  * One line of spend: the usage since the previous line from the same session.
@@ -50,22 +50,23 @@ import { basename, dirname, join, resolve } from "node:path";
  */
 
 /**
- * The store for a project. AGENT_LEDGER picks it:
+ * The user's store, shared by every project. AGENT_LEDGER picks it:
  *
- *   unset            <root>/.agent/costs.jsonl, local to this project
- *   file:<path>      one JSONL file, e.g. file:~/agent-ledger.jsonl for every
- *                    project on this machine, or a path in a synced folder
+ *   unset            ~/.agent-kit/ledger.jsonl
+ *   file:<path>      another JSONL file, e.g. one in a synced folder; a
+ *                    relative path is relative to `root`
  *
  * Add new kinds (https:, a database) here.
  *
- * @param {string} root project root
+ * @param {string} root project root, for relative file: paths
  * @param {Record<string, string | undefined>} [env]
  * @returns {CostStore}
  */
 export function openStore(root, env = process.env) {
+	const home = env.HOME || homedir();
 	const target = env.AGENT_LEDGER?.trim();
-	if (!target) return jsonlStore(join(root, ".agent/costs.jsonl"));
-	if (target.startsWith("file:")) return jsonlStore(resolve(root, target.slice(5).replace(/^~(?=\/|$)/, homedir())));
+	if (!target) return jsonlStore(join(home, ".agent-kit/ledger.jsonl"));
+	if (target.startsWith("file:")) return jsonlStore(resolve(root, target.slice(5).replace(/^~(?=\/|$)/, home)));
 	throw new Error(`AGENT_LEDGER=${target}: no store for that; supported: file:<path>`);
 }
 
@@ -102,22 +103,45 @@ export function jsonlStore(path) {
 	};
 }
 
+/** Runs git synchronously in `cwd`; null if it fails or there is no repository. */
+export function git(cwd, ...args) {
+	try {
+		return execFileSync("git", args, { cwd, encoding: "utf8", timeout: 5000, stdio: ["ignore", "pipe", "ignore"] }).trim() || null;
+	} catch {
+		return null;
+	}
+}
+
 /**
- * A name for the project that is the same on every machine: the origin remote
- * as host/path (gitlab.com/acs195/digitall), or the directory name without one.
+ * The directory spend is recorded against: the nearest one at or above `cwd`
+ * that holds AGENTS.md, else the git top level, else `cwd` itself. Never null,
+ * so a session in a scratch directory is recorded too.
+ *
+ * @param {string} cwd
+ */
+export function projectRoot(cwd) {
+	for (let dir = resolve(cwd); ; dir = dirname(dir)) {
+		if (existsSync(join(dir, "AGENTS.md"))) return dir;
+		if (dirname(dir) === dir) break;
+	}
+	return git(cwd, "rev-parse", "--show-toplevel") ?? resolve(cwd);
+}
+
+/**
+ * A name for the project: the origin remote as host/path
+ * (gitlab.com/acs195/digitall), the same on every machine; without one, the
+ * directory's path with ~ for the home directory (~/scratch/foo), so two
+ * directories with the same name stay apart.
  *
  * @param {string} root
+ * @param {Record<string, string | undefined>} [env]
  */
-export function projectName(root) {
-	try {
-		const url = execFileSync("git", ["-C", root, "remote", "get-url", "origin"], {
-			encoding: "utf8",
-			stdio: ["ignore", "pipe", "ignore"],
-		}).trim();
-		return normalizeRemote(url);
-	} catch {
-		return basename(root);
-	}
+export function projectName(root, env = process.env) {
+	const url = git(root, "remote", "get-url", "origin");
+	if (url) return normalizeRemote(url);
+	const home = env.HOME || homedir();
+	const path = resolve(root);
+	return path === home || path.startsWith(`${home}/`) ? `~${path.slice(home.length)}` : path;
 }
 
 /** git@gitlab.com:a/b.git, https://gitlab.com/a/b.git and ssh://git@gitlab.com/a/b all become gitlab.com/a/b. */

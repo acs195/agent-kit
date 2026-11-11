@@ -1,10 +1,10 @@
 /**
- * Managed by agent-kit; change it there, not in the project.
- *
- * Records what each Pi session spends, through the store in
- * scripts/lib/ledger.mjs (by default .agent/costs.jsonl at the project root:
- * the nearest directory above Pi's working directory that holds AGENTS.md, or
- * else the git top level).
+ * Records what each Pi session spends, in every directory, through the store
+ * in ../lib/ledger.mjs (by default ~/.agent-kit/ledger.jsonl). install.sh
+ * --user loads it from ~/.pi/agent/extensions, so no project needs a copy.
+ * Spend is recorded against the project root (see projectRoot()): the nearest
+ * directory holding AGENTS.md, else the git top level, else the working
+ * directory itself.
  *
  * Each line is a delta: the usage since this session's previous line, tagged
  * with the cost bucket and the branch at the time it was written. So summing
@@ -26,11 +26,8 @@
  */
 
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
-import { execFileSync } from "node:child_process";
-import { existsSync } from "node:fs";
 import { hostname } from "node:os";
-import { dirname, join } from "node:path";
-import { bucketFromBranch, bucketSummaries, openStore, projectName } from "../../scripts/lib/ledger.mjs";
+import { bucketFromBranch, bucketSummaries, git, openStore, projectName, projectRoot } from "../lib/ledger.mjs";
 
 type Usage = {
 	input?: number;
@@ -145,7 +142,6 @@ export function pickerOptions(
 export default function (pi: ExtensionAPI) {
 	let seen = new Set<string>();
 	let bucket: string | null = null;
-	let root: string | null = null;
 	let project = "";
 	let store: Store | null = null;
 	let mustPick = false;
@@ -155,26 +151,10 @@ export default function (pi: ExtensionAPI) {
 		type: "string",
 	});
 
-	// Synchronous on purpose: these run while Pi may be shutting down, and a
-	// child process awaited then can outlive the process that wanted its answer.
-	function git(ctx: ExtensionContext, ...args: string[]): string | null {
-		try {
-			return execFileSync("git", args, { cwd: ctx.cwd, encoding: "utf8", timeout: 5000, stdio: ["ignore", "pipe", "ignore"] }).trim();
-		} catch {
-			return null;
-		}
-	}
-
-	function projectRoot(ctx: ExtensionContext): string | null {
-		for (let dir = ctx.cwd; ; dir = dirname(dir)) {
-			if (existsSync(join(dir, "AGENTS.md"))) return dir;
-			if (dirname(dir) === dir) break;
-		}
-		return git(ctx, "rev-parse", "--show-toplevel");
-	}
-
+	// git() is synchronous on purpose: these run while Pi may be shutting down,
+	// and a child process awaited then can outlive the process that wanted its answer.
 	function branchName(ctx: ExtensionContext): string {
-		return git(ctx, "symbolic-ref", "--short", "-q", "HEAD") ?? git(ctx, "rev-parse", "--short", "HEAD") ?? "-";
+		return git(ctx.cwd, "symbolic-ref", "--short", "-q", "HEAD") ?? git(ctx.cwd, "rev-parse", "--short", "HEAD") ?? "-";
 	}
 
 	async function write(ctx: ExtensionContext) {
@@ -190,7 +170,7 @@ export default function (pi: ExtensionAPI) {
 				session: ctx.sessionManager.getSessionId(),
 				bucket,
 				branch: branchName(ctx),
-				commit: git(ctx, "rev-parse", "--short", "-q", "--verify", "HEAD") ?? "-",
+				commit: git(ctx.cwd, "rev-parse", "--short", "-q", "--verify", "HEAD") ?? "-",
 				...delta,
 			});
 		} catch (error) {
@@ -241,8 +221,7 @@ export default function (pi: ExtensionAPI) {
 		bucket = null;
 		store = null;
 		mustPick = false;
-		root = projectRoot(ctx);
-		if (!root) return; // not a project: nothing to record, nothing to ask
+		const root = projectRoot(ctx.cwd);
 		project = projectName(root);
 		try {
 			store = openStore(root);

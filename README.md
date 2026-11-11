@@ -10,9 +10,12 @@ work gets done, checks that it was actually done, and measures what it cost.
 - **`scripts/verify`** is the one command that decides "done". The pre-push hook
   runs it too, so skipped steps get caught whichever agent (or human) skipped them.
 - **The ledger** records what each agent session spent, tagged with a **cost
-  bucket** (a ticket id, a feature) and the branch, so cost adds up per feature
-  across sessions. The Pi extension writes it.
-- **`scripts/cost`** reports spend per bucket or per branch, with verify results.
+  bucket** (a ticket id, a feature), the project and the branch, so cost adds
+  up per feature across sessions. It is one file per user,
+  `~/.agent-kit/ledger.jsonl`, written by a Pi extension that runs in every
+  directory: in a project, in a plain git repo, or in a folder with no git at all.
+- **`agent-cost`** reports spend per project, bucket or branch, with verify
+  results, from any directory.
 - **A CI config** (GitLab or GitHub) runs the same `scripts/verify`, so a push
   made with `--no-verify` is still checked.
 
@@ -21,6 +24,8 @@ ignore a paragraph, but it can't push past a failing hook without `--no-verify`.
 
 ## Contents
 
+- [Set up once per machine](#set-up-once-per-machine)
+- [Use it outside a project](#use-it-outside-a-project)
 - [Start a new project](#start-a-new-project)
 - [Add to an existing project](#add-to-an-existing-project)
 - [Update the kit in a project](#update-the-kit-in-a-project)
@@ -31,6 +36,37 @@ ignore a paragraph, but it can't push past a failing hook without `--no-verify`.
 - [Where the ledger lives](#where-the-ledger-lives)
 - [Layout](#layout)
 - [Not yet](#not-yet)
+
+## Set up once per machine
+
+```bash
+git clone <agent-kit remote> /media/nothing/warehouse/dev/agent-kit
+/media/nothing/warehouse/dev/agent-kit/install.sh --user
+```
+
+This writes `~/.pi/agent/extensions/agent-kit-ledger.ts`, which loads the
+ledger extension from the checkout, and links `agent-cost` into
+`~/.local/bin`. Both run the code in the checkout, so `git pull` there updates
+them. Pi loads the extension in every directory, without project trust.
+
+Rerun `install.sh --user` if you move the checkout.
+
+## Use it outside a project
+
+Nothing to install per directory: start Pi anywhere. The extension records the
+session's spend against the nearest directory holding an `AGENTS.md`, else the
+git repo's top level, else the directory Pi started in. The bucket picker works
+as usual.
+
+| Where Pi runs | Project name in the ledger | Branch |
+|---|---|---|
+| a git repo with an `origin` | `gitlab.com/you/repo` | the checked-out branch |
+| a git repo without a remote | its path, `~/dev/thing` | the checked-out branch |
+| a directory without git | its path, `~/scratch/idea` | `-` |
+
+`agent-cost --projects` lists them all. What you don't get outside a project
+is the process: no `AGENTS.md`, no `scripts/verify`, no hook. For that,
+install the kit into a git repo (below).
 
 ## Start a new project
 
@@ -43,7 +79,7 @@ ignore a paragraph, but it can't push past a failing hook without `--no-verify`.
    ```
 2. **Scaffold the app** however you normally do: copy a skeleton, or run your
    framework's generator.
-3. **Install the kit:** `~/dev/agent-kit/install.sh .`
+3. **Install the kit:** `/media/nothing/warehouse/dev/agent-kit/install.sh .`
 4. **Fill in the Project section of `AGENTS.md`**: what it is, stack, how to run
    it, what is off-limits, known gotchas. Leave the rest as it is.
 5. **Set the `STEPS` in `scripts/verify`** (for example `pnpm check`,
@@ -53,14 +89,14 @@ ignore a paragraph, but it can't push past a failing hook without `--no-verify`.
    install command if your project differs.
 7. **Commit the setup to `main`.** This is the one commit that goes straight
    there; from now on, work happens on branches.
-8. **Start Pi in the project** and accept project trust once, so
-   `.pi/extensions/ledger.ts` loads. Your first prompt opens the
-   [cost bucket](#cost-buckets) picker.
+8. **Start Pi in the project.** Your first prompt opens the
+   [cost bucket](#cost-buckets) picker. (If it doesn't, run
+   `install.sh --user` once; see [Set up once per machine](#set-up-once-per-machine).)
 
 ## Add to an existing project
 
 1. **Start from a clean `main`**, then branch: `git switch -c chore/agent-kit`.
-2. **Install the kit:** `~/dev/agent-kit/install.sh .`
+2. **Install the kit:** `/media/nothing/warehouse/dev/agent-kit/install.sh .`
    If the project already has an `AGENTS.md` or `CLAUDE.md`, the installer keeps
    it. Merge the kit's sections in by hand from `kit/AGENTS.md`, and make
    `CLAUDE.md` contain `@AGENTS.md`.
@@ -79,7 +115,6 @@ ignore a paragraph, but it can't push past a failing hook without `--no-verify`.
 7. **Commit, merge into `main` and push.** The pre-push hook now runs verify
    before every push, yours included. Skip it once with `git push --no-verify`,
    or turn it off with `git config --unset core.hooksPath`.
-8. **Start Pi in the project** and accept project trust once.
 
 Installing with `--no-hooks` leaves `core.hooksPath` alone, for projects that
 already manage their own git hooks.
@@ -87,7 +122,7 @@ already manage their own git hooks.
 ## Update the kit in a project
 
 ```bash
-~/dev/agent-kit/install.sh .     # from the project root, on a branch
+/media/nothing/warehouse/dev/agent-kit/install.sh .     # from the project root, on a branch
 scripts/verify
 ```
 
@@ -96,17 +131,20 @@ files the project owns:
 
 | Kit-managed (overwritten) | Project-owned (created once) |
 |---|---|
-| `scripts/lib/` (verify runner, cost report, ledger store), `scripts/cost` | `AGENTS.md` |
+| `scripts/lib/verify-runner.sh` | `AGENTS.md` |
 | `.githooks/pre-push` | `CLAUDE.md` |
-| `.pi/extensions/ledger.ts` | `scripts/verify` (its `STEPS`) |
+| | `scripts/verify` (its `STEPS`) |
 | | the CI config (`.gitlab-ci.yml` or `.github/workflows/verify.yml`) |
+
+The ledger extension and `agent-cost` are not in the project: they run from
+the kit checkout (see [Set up once per machine](#set-up-once-per-machine)), so
+`git pull` in the checkout updates them for every project.
 
 Changes to `kit/AGENTS.md` therefore don't reach existing projects on their
 own. Copy over the sections that changed, leaving the Project section alone.
 
-The installer also adds `.agent/` to `.gitignore`: by default the ledger and
-verify logs stay local to the machine (see
-[Where the ledger lives](#where-the-ledger-lives)).
+The installer also adds `.agent/` to `.gitignore`: verify logs and results
+stay local to the machine.
 
 ## CI
 
@@ -139,19 +177,22 @@ The loop for each task:
 3. It ends with a hand-off report: what changed, the verify line, tests, risks
    and decisions for you.
 4. You review the diff and merge. Pushing runs verify once more.
-5. Check what it cost with `scripts/cost --bucket <id>`.
+5. Check what it cost with `agent-cost --bucket <id>`.
 
 Commands:
 
 ```bash
 scripts/verify                 # verify: PASS (types ok 2s, test ok 1s) on feat/x@a1b2c3d
-scripts/cost                   # spend, sessions and verify pass/runs per branch
-scripts/cost --branch feat/x   # one branch, split by model and by session
-scripts/cost --buckets         # every bucket: total, sessions, first and last use
-scripts/cost --bucket PROJ-123 # its sessions: start date, cost, project, branch
+agent-cost                     # this project: spend, sessions and verify pass/runs per branch
+agent-cost --branch feat/x     # one branch, split by model and by session
+agent-cost --projects          # every project: total, sessions, first and last use
+agent-cost --buckets           # every bucket: total, sessions, first and last use
+agent-cost --bucket PROJ-123   # its sessions: start date, cost, project, branch
 ```
 
-Add `--json` to any `scripts/cost` command for machine-readable output.
+`agent-cost` works out the project from the directory it runs in, the same way
+the extension does; `--dir <path>` picks another. Add `--json` to any command
+for machine-readable output.
 
 ## Cost buckets
 
@@ -185,7 +226,7 @@ prompt anyway.
 
 ## How the ledger counts
 
-Each line in `.agent/costs.jsonl` is a delta: the usage since that session's
+Each line in the ledger is a delta: the usage since that session's
 previous line, tagged with the branch checked out at the time. Lines are
 written whenever Pi settles after a prompt and when the session ends. As a result:
 
@@ -198,29 +239,31 @@ Usage outside assistant messages counts too: tools that call models,
 compaction summaries and cache warming.
 
 Each line also records the bucket, the project (the origin remote as
-`gitlab.com/you/repo`, so it matches on every machine) and the host.
+`gitlab.com/you/repo`, so it matches on every machine, or else the path) and
+the host.
 
 ## Where the ledger lives
 
-All reads and writes go through `openStore()` in `kit/scripts/lib/ledger.mjs`.
+All reads and writes go through `openStore()` in `user/lib/ledger.mjs`.
 A store has three methods: `append(line)`, `read(query)` and `describe()`.
 `AGENT_LEDGER` chooses the store:
 
 | `AGENT_LEDGER` | Store |
 |---|---|
-| unset | `.agent/costs.jsonl` in the project |
-| `file:~/agent-ledger.jsonl` | one file for every project on this machine (or in a synced folder) |
+| unset | `~/.agent-kit/ledger.jsonl`, every project on this machine |
+| `file:~/Sync/agent-ledger.jsonl` | another file, for example in a folder synced between machines |
 
 To report to a central service, add a store to `openStore()`, for example one
 for `https://` that POSTs lines and GETs them back with the query as
 parameters, and set `AGENT_LEDGER` to its URL on each machine. The Pi
-extension and `scripts/cost` don't change. Bucket reports already span
-projects; branch reports filter to the current project.
+extension and `agent-cost` don't change. Project and bucket reports
+span projects; branch reports filter to the current project.
 
 ## Layout
 
 ```
 kit/              files install.sh copies into a project
+user/             installed once per user, run from here: Pi ledger extension, agent-cost
 presets/          scripts/verify and CI templates, one set per stack (typescript for now)
 examples/         a project with the kit installed
 tests/            tests for the kit, including Pi end to end with a fake provider

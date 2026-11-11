@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 // @ts-expect-error plain ESM without type declarations
-import { byBranch, detail } from "../kit/scripts/lib/cost.mjs";
+import { byBranch, byProject, detail } from "../user/lib/cost.mjs";
 
 const cost = (branch: string, session: string, usd: number, ts: string) => ({
 	v: 1, ts, tool: "pi", session, branch, usd,
@@ -20,6 +20,18 @@ test("groups spend, sessions and verify runs by branch, newest first", () => {
 	assert.equal(a.sessions, 1);
 	assert.equal(a.tokens, 2200);
 	assert.equal(`${a.verifyPasses}/${a.verifyRuns}`, "1/2");
+});
+
+test("totals spend and sessions per project, most recent first", () => {
+	const rows = byProject([
+		{ ...cost("main", "s1", 1, "2026-10-01T10:00:00Z"), project: "gitlab.com/you/app" },
+		{ ...cost("-", "s2", 0.5, "2026-10-03T10:00:00Z"), project: "~/scratch/foo" },
+		{ ...cost("feat/a", "s3", 2, "2026-10-02T10:00:00Z"), project: "gitlab.com/you/app" },
+	]);
+	assert.deepEqual(rows.map((r: { project: string; usd: number; sessions: number }) => [r.project, r.usd, r.sessions]), [
+		["~/scratch/foo", 0.5, 1],
+		["gitlab.com/you/app", 3, 2],
+	]);
 });
 
 test("splits lines by model and by session, oldest session first", () => {

@@ -1,0 +1,4 @@
+#!/usr/bin/env bash
+# Spend from the agent-kit cost ledger, from any directory; see --help.
+# install.sh --user links it into ~/.local/bin.
+exec node "$(dirname "$(readlink -f "$0")")/../lib/cost.mjs" "$@"

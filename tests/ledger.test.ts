@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { collect, parseBucket, pickerOptions, storedBucket } from "../kit/.pi/extensions/ledger.ts";
+import { collect, parseBucket, pickerOptions, storedBucket } from "../user/pi/ledger.ts";
 
 const usage = (usd: number, input = 100, output = 10) => ({
 	input,
