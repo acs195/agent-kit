@@ -8,6 +8,7 @@ process from agent-kit and should stay the same across projects.
 
 - [Project](#project)
 - [Development cycle](#development-cycle)
+- [Smallest complete change](#smallest-complete-change)
 - [Definition of done](#definition-of-done)
 - [Verification rules](#verification-rules)
 - [Stop and ask](#stop-and-ask)
@@ -47,6 +48,30 @@ Every task follows these steps. Each step ends with something checkable.
    output, dead code and changes the task did not need.
 6. **Hand off.** Write the hand-off report (below) and stop. A human reviews
    and merges. Do not merge, push or deploy unless asked.
+
+## Smallest complete change
+
+Write the least code that fully solves the task. Small applies to the
+solution, not to the work around it: every caller, test and doc the change
+needs is still part of the change.
+
+- **Find where the change must reach first.** Before editing, list the
+  callers, tests, config and exports it touches. For a bug, search for every
+  caller and fix the root cause once, not each symptom.
+- **Prefer, in this order:** not writing it (does it need to exist?); code
+  already in this repo; the standard library or platform; a dependency already
+  installed; new code. Never add a dependency for a few lines.
+- **No code for later.** No abstraction, wrapper, option or config the task
+  did not ask for. Comments say why, not what.
+- **Keep what protects.** When moving or simplifying code, keep its error
+  handling. Never cut input validation at trust boundaries, handling that
+  prevents data loss, security, accessibility, or anything the request asked
+  for.
+- **Mark shortcuts.** A known limit gets a comment
+  `shortcut: <limit>; upgrade when <condition>`, and a line under Risks in the
+  hand-off.
+- **Name the smaller option.** If a much smaller change would meet the need
+  than the one requested, say so in the plan and let the human pick.
 
 ## Definition of done
 
@@ -100,7 +125,7 @@ What:      one or two sentences on what changed and why
 Changed:   each file, one line on what changed in it
 Verify:    <the summary line printed by scripts/verify>
 Tests:     added or changed tests by name, or why there are none
-Risks:     what might break, what was not covered, follow-ups
+Risks:     what might break, what was skipped or not checked, shortcuts, follow-ups
 Decisions: anything the human needs to decide before merging
 ```
 
@@ -124,4 +149,3 @@ Decisions: anything the human needs to decide before merging
   copy follows the product's language.
 - Match the style of the surrounding code; do not reformat files you did not
   otherwise change.
-- Prefer the simplest change that solves the task. No speculative abstractions.
