@@ -33,6 +33,9 @@ ignore a paragraph, but it can't push past a failing hook without `--no-verify`.
 - [CI](#ci)
 - [Day to day](#day-to-day)
 - [Cost buckets](#cost-buckets)
+- [Support](#support)
+- [Contributing](#contributing)
+- [License](#license)
 - [Claude Code](#claude-code)
 - [How the ledger counts](#how-the-ledger-counts)
 - [Where the ledger lives](#where-the-ledger-lives)
@@ -42,12 +45,12 @@ ignore a paragraph, but it can't push past a failing hook without `--no-verify`.
 ## Set up once per machine
 
 ```bash
-git clone <agent-kit remote> ~/warehouse/dev/agent-kit
-~/warehouse/dev/agent-kit/install.sh --user
+git clone <agent-kit remote> <agent-kit>
+<agent-kit>/install.sh --user
 ```
 
 This sets up three things, all running the code in the checkout, so `git pull`
-there updates them:
+in `<agent-kit>` updates them:
 
 - `~/.pi/agent/extensions/agent-kit-ledger.ts`, which loads the Pi ledger
   extension. Pi loads it in every directory, without project trust.
@@ -86,7 +89,7 @@ install the kit into a git repo (below).
    ```
 2. **Scaffold the app** however you normally do: copy a skeleton, or run your
    framework's generator.
-3. **Install the kit:** `~/warehouse/dev/agent-kit/install.sh .`
+3. **Install the kit:** `<agent-kit>/install.sh .`
 4. **Fill in the Project section of `AGENTS.md`**: what it is, stack, how to run
    it, what is off-limits, known gotchas. Leave the rest as it is.
 5. **Set the `STEPS` in `scripts/verify`** (for example `pnpm check`,
@@ -103,7 +106,7 @@ install the kit into a git repo (below).
 ## Add to an existing project
 
 1. **Start from a clean `main`**, then branch: `git switch -c chore/agent-kit`.
-2. **Install the kit:** `~/warehouse/dev/agent-kit/install.sh .`
+2. **Install the kit:** `<agent-kit>/install.sh .`
    If the project already has an `AGENTS.md` or `CLAUDE.md`, the installer keeps
    it. Merge the kit's sections in by hand from `kit/AGENTS.md`, and make
    `CLAUDE.md` contain `@AGENTS.md`.
@@ -129,7 +132,7 @@ already manage their own git hooks.
 ## Update the kit in a project
 
 ```bash
-~/warehouse/dev/agent-kit/install.sh .     # from the project root, on a branch
+<agent-kit>/install.sh .     # from the project root, on a branch
 scripts/verify
 ```
 
@@ -315,3 +318,19 @@ scripts/verify    the kit's own verify
 - A Codex adapter that writes the same ledger from its session logs.
 - Switching a Claude Code session's bucket mid-session (Pi has `/bucket`).
 - A remote store.
+
+## Support
+
+- **Node:** 22 or newer (the Pi extension and tests rely on Node's built-in TypeScript support).
+- **Pi:** the extension is tested against the version of Pi that provides the `ExtensionAPI` used in `user/pi/ledger.ts`.
+- **Claude Code:** the hooks read transcripts written by Claude Code to `~/.claude/projects/`.
+
+If something does not match your setup, open an issue with the output of `scripts/verify` and the versions you are running.
+
+## Contributing
+
+See [CONTRIBUTING.md](CONTRIBUTING.md) for how to run tests, add presets, and submit changes.
+
+## License
+
+agent-kit is released under the [MIT License](LICENSE).

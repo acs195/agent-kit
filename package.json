@@ -1,0 +1,32 @@
+{
+  "name": "agent-kit",
+  "version": "0.1.0",
+  "description": "A small, provider-agnostic kit for working with coding agents: define done, verify it, and measure what it cost.",
+  "license": "MIT",
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "verify": "scripts/verify",
+    "test": "node --test tests/*.test.ts"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/acs195/agent-kit.git"
+  },
+  "keywords": [
+    "ai",
+    "agents",
+    "claude",
+    "pi",
+    "cost-tracking",
+    "verification",
+    "developer-tools"
+  ],
+  "author": "Ale Cav",
+  "bugs": {
+    "url": "https://github.com/acs195/agent-kit/issues"
+  },
+  "homepage": "https://github.com/acs195/agent-kit#readme"
+}
