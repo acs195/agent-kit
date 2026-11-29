@@ -23,7 +23,9 @@ work gets done, checks that it was actually done, and measures what it cost.
 AGENTS.md is guidance; the scripts and hooks are what enforce it. An agent can
 ignore a paragraph, but it can't push past a failing hook without `--no-verify`.
 
-![agent-kit overview](assets/screenshots/hero.png)
+<p align="center">
+  <img src="assets/screenshots/hero.png" alt="agent-kit overview" width="850">
+</p>
 
 ## Contents
 
@@ -206,16 +208,22 @@ agent-cost --bucket PROJ-123   # its sessions: start date, cost, project, branch
 the extension does; `--dir <path>` picks another. Add `--json` to any command
 for machine-readable output.
 
-![scripts/verify passing](assets/screenshots/verify.png)
+<p align="center">
+  <img src="assets/screenshots/verify.png" alt="scripts/verify passing" width="700">
+</p>
 
-![agent-cost --projects](assets/screenshots/cost-projects.png)
+<p align="center">
+  <img src="assets/screenshots/cost-projects.png" alt="agent-cost --projects" width="700">
+</p>
 
 ## Cost buckets
 
 A bucket is what a session's spend is for, usually a ticket id. A feature that
 takes five sessions over three days is one bucket, and `--bucket` totals it.
 
-![agent-cost --bucket](assets/screenshots/cost-bucket.png)
+<p align="center">
+  <img src="assets/screenshots/cost-bucket.png" alt="agent-cost --bucket" width="750">
+</p>
 
 When you send the first prompt of a session, Pi asks:
 
