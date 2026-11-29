@@ -12,6 +12,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
+      - run: npm ci --prefix examples/typescript
       - run: scripts/verify
       - if: failure()
         uses: actions/upload-artifact@v4

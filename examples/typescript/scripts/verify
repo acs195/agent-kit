@@ -6,7 +6,7 @@
 # root. Keep it fast enough that running it after every step is not a chore.
 
 STEPS=(
-	"types|npx tsc --noEmit"
+	"types|npm run types"
 	"test|npm test"
 )
 
